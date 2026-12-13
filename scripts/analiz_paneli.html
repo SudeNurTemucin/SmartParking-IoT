@@ -31,10 +31,11 @@
     .subtitle { font-size: 0.85rem; color: var(--muted); margin-top: 2px; }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
-    button, select, input[type="date"] {
+    button, select, input[type="date"], input[type="url"] {
       background: var(--card); color: var(--text); border: 1px solid var(--border);
       border-radius: 8px; padding: 7px 12px; font-size: 0.85rem; cursor: pointer;
     }
+    input[type="url"] { cursor: text; min-width: 280px; }
     button:hover { border-color: var(--blue); }
     button.active { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
     .btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
@@ -128,8 +129,10 @@
         <h1>🚗 Akıllı Otopark · 6 Aylık IoT Analiz & Rapor Paneli</h1>
         <div class="subtitle" id="periodSubtitle">Firebase Realtime Database üzerinden veriler yükleniyor...</div>
       </div>
-      <div class="actions">
-        <button class="btn-primary" onclick="loadAll()">🔄 Verileri Yenile</button>
+      <div class="actions no-print">
+        <input id="dbUrlInput" type="url" placeholder="https://PROJE-ADINIZ-default-rtdb.firebaseio.com" />
+        <button class="btn-primary" onclick="connectDb()">🔗 Bağlan</button>
+        <button onclick="loadAll()">🔄 Yenile</button>
         <button onclick="window.print()">🖨️ Yazdır / PDF Rapor</button>
       </div>
     </div>
@@ -267,11 +270,40 @@
   <div id="tooltip" class="tooltip"></div>
 
   <script>
-    const DB_URL = "https://smartparking-iot-43f21-default-rtdb.firebaseio.com";
+    const STORAGE_KEY = "smartparking_db_url";
+    let DB_URL = "";
     let gDailyList = [];
     let gMonthlyList = [];
     let gSelectedRange = 180;
     let gDayEvents = [];
+
+    function normalizeDbUrl(raw) {
+      let u = String(raw || "").trim().replace(/\/+$/, "");
+      if (u && !/^https?:\/\//i.test(u)) u = "https://" + u;
+      return u;
+    }
+
+    function initDbUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const fromQuery = normalizeDbUrl(params.get("db"));
+      const fromStore = normalizeDbUrl(localStorage.getItem(STORAGE_KEY));
+      DB_URL = fromQuery || fromStore || "";
+      if (fromQuery) localStorage.setItem(STORAGE_KEY, DB_URL);
+      const inp = document.getElementById("dbUrlInput");
+      if (inp && DB_URL) inp.value = DB_URL;
+    }
+
+    function connectDb() {
+      const inp = document.getElementById("dbUrlInput");
+      const url = normalizeDbUrl(inp?.value);
+      if (!url) {
+        alert("Lütfen geçerli bir Firebase Realtime Database URL'si girin.");
+        return;
+      }
+      DB_URL = url;
+      localStorage.setItem(STORAGE_KEY, DB_URL);
+      loadAll();
+    }
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, c => ({
@@ -291,12 +323,17 @@
     }
 
     async function fetchJson(path) {
+      if (!DB_URL) throw new Error("Firebase URL tanımlı değil.");
       const res = await fetch(`${DB_URL}${path}`);
       if (!res.ok) throw new Error(`HTTP ${res.status} (${path})`);
       return res.json();
     }
 
     async function loadLiveStatus() {
+      if (!DB_URL) {
+        document.getElementById("liveMeta").innerText = "Firebase URL bekleniyor...";
+        return;
+      }
       try {
         const d = await fetchJson("/otopark/durum.json");
         if (!d) return;
@@ -316,6 +353,13 @@
     async function loadAll() {
       const errBox = document.getElementById("errorBox");
       errBox.style.display = "none";
+      if (!DB_URL) {
+        document.getElementById("periodSubtitle").innerText = "Bağlantı bekleniyor...";
+        document.getElementById("liveMeta").innerText = "Firebase URL girilmedi.";
+        errBox.style.display = "block";
+        errBox.innerText = "Güvenlik nedeniyle repoda sabit adres tutulmaz. Yukarıdaki kutuya Firebase RTDB URL'nizi (ör. https://PROJE-ADINIZ-default-rtdb.firebaseio.com) yazıp 'Bağlan' butonuna tıklayın (tarayıcınızda hatırlanır).";
+        return;
+      }
       try {
         const [ozet, aylik, gunluk] = await Promise.all([
           fetchJson("/gecmis/ozet.json"),
@@ -580,6 +624,7 @@
       `).join("");
     }
 
+    initDbUrl();
     loadAll();
     setInterval(loadLiveStatus, 5000);
   </script>

@@ -15,10 +15,10 @@ import datetime as dt
 import json
 import os
 import random
+import re
 import urllib.request
 import urllib.error
 
-FIREBASE_DB_URL = "https://smartparking-iot-43f21-default-rtdb.firebaseio.com"
 TOTAL_SLOTS = 4
 DAYS = 180
 END_DATE = dt.date(2026, 12, 11)  # Firebase ekranindaki son veri tarihiyle uyumlu
@@ -328,8 +328,30 @@ def generate_dataset(seed: int = 313):
     }
 
 
-def upload_to_firebase(payload: dict):
-    url = f"{FIREBASE_DB_URL}/gecmis.json"
+def resolve_firebase_url(cli_url: str, script_dir: str) -> str:
+    """Firebase URL'sini sirayla --url, ortam degiskeni veya SmartParking/secrets.h'den okur."""
+    candidate = (cli_url or os.environ.get("FIREBASE_DB_URL", "")).strip().rstrip("/")
+    if candidate:
+        return candidate if candidate.startswith("http") else f"https://{candidate}"
+
+    secrets_path = os.path.normpath(os.path.join(script_dir, "..", "SmartParking", "secrets.h"))
+    if os.path.isfile(secrets_path):
+        with open(secrets_path, "r", encoding="utf-8", errors="ignore") as f:
+            m = re.search(r'#define\s+FIREBASE_HOST\s+"([^"]+)"', f.read())
+            if m and m.group(1).strip() and "PROJE-ADINIZ" not in m.group(1):
+                host = m.group(1).strip().rstrip("/")
+                return host if host.startswith("http") else f"https://{host}"
+    return ""
+
+
+def upload_to_firebase(payload: dict, db_url: str):
+    if not db_url:
+        print("[HATA] Firebase URL belirtilmedi!")
+        print("       Kullanim: python scripts/generate_firebase_history.py --upload --url https://PROJE-ADINIZ-default-rtdb.firebaseio.com")
+        print("       Veya SmartParking/secrets.h icinde FIREBASE_HOST tanimlayin.")
+        raise SystemExit(1)
+
+    url = f"{db_url.rstrip('/')}/gecmis.json"
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(
         url,
@@ -352,6 +374,7 @@ def upload_to_firebase(payload: dict):
 def main():
     parser = argparse.ArgumentParser(description="SmartParking-IoT 6 aylik Firebase gecmis verisi uretici")
     parser.add_argument("--upload", action="store_true", help="Uretilen veriyi dogrudan Firebase /gecmis.json altina yukler")
+    parser.add_argument("--url", default="", help="Firebase Realtime Database URL (yoksa secrets.h icinden okunur)")
     args = parser.parse_args()
 
     out_dir = os.path.dirname(os.path.abspath(__file__))
@@ -392,7 +415,8 @@ def main():
     print("[OZET]", json.dumps(data["ozet"], ensure_ascii=False, indent=2))
 
     if args.upload:
-        upload_to_firebase(data)
+        db_url = resolve_firebase_url(args.url, out_dir)
+        upload_to_firebase(data, db_url)
 
 
 if __name__ == "__main__":
