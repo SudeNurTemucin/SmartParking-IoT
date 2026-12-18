@@ -46,8 +46,17 @@ void HardwareManager::init() {
     // 3. Bariyer servo sürücüleri (Giriş / Çıkış - 50 Hz PWM)
     _attachServo(_entryServo);
     _attachServo(_exitServo);
+#if defined(ESP32)
+    // Açılışta bariyerlerin kapalı (0 derece) konuma oturması için kısa darbe dizisi
+    for (int i = 0; i < 15; i++) {
+        _writeServoAngle(_entryServo, _entryServo.currentAngle);
+        _writeServoAngle(_exitServo, _exitServo.currentAngle);
+        delay(18);
+    }
+#else
     _writeServoAngle(_entryServo, _entryServo.currentAngle);
     _writeServoAngle(_exitServo, _exitServo.currentAngle);
+#endif
 
     // 4. Gerçek RC522 SPI RFID Okuyucu Başlatma
 #if ENABLE_RC522_RFID
@@ -57,7 +66,12 @@ void HardwareManager::init() {
     SPI.begin();
     #endif
     _mfrc522.PCD_Init();
-    Serial.println(F("[DONANIM] RC522 RFID Okuyucu (SPI) Baslatildi."));
+    uint8_t nfcVer = _mfrc522.PCD_ReadRegister(MFRC522::VersionReg);
+    Serial.print(F("[DONANIM] RC522 RFID Okuyucu (SPI) Baslatildi. Surum: 0x"));
+    Serial.println(nfcVer, HEX);
+    if (nfcVer == 0x00 || nfcVer == 0xFF) {
+        Serial.println(F("[UYARI] RC522 iletisim kuramiyor (0x00/0xFF)! Kablo, lehim veya 3.3V kontrol edin."));
+    }
 #endif
 
     // 5. Gerçek 0.96" I2C OLED Ekran (128x64) Başlatma
@@ -111,22 +125,26 @@ bool HardwareManager::isSlotPhysicallyOccupied(uint8_t slotId) const {
 void HardwareManager::setEntryBarrier(bool open, uint32_t nowMs) {
     _entryServo.isOpen = open;
     _entryServo.targetAngle = open ? SERVO_BARRIER_OPEN_ANGLE : SERVO_BARRIER_CLOSED_ANGLE;
+    _entryServo.currentAngle = _entryServo.targetAngle;
+    _entryServo.pulseUntilMs = nowMs + 900UL;
     if (open) {
         _entryServo.openedAtMs = nowMs;
-        Serial.println(F("[DONANIM] >> Giris Bariyeri ACILIYOR (Yumusak Hareket -> 90 derece)"));
+        Serial.println(F("[DONANIM] >> Giris Bariyeri ACILIYOR (90 derece)"));
     } else {
-        Serial.println(F("[DONANIM] >> Giris Bariyeri KAPANIYOR (Guvenli Adim Adim -> 0 derece)"));
+        Serial.println(F("[DONANIM] >> Giris Bariyeri KAPANIYOR (0 derece)"));
     }
 }
 
 void HardwareManager::setExitBarrier(bool open, uint32_t nowMs) {
     _exitServo.isOpen = open;
     _exitServo.targetAngle = open ? SERVO_BARRIER_OPEN_ANGLE : SERVO_BARRIER_CLOSED_ANGLE;
+    _exitServo.currentAngle = _exitServo.targetAngle;
+    _exitServo.pulseUntilMs = nowMs + 900UL;
     if (open) {
         _exitServo.openedAtMs = nowMs;
-        Serial.println(F("[DONANIM] >> Cikis Bariyeri ACILIYOR (Yumusak Hareket -> 90 derece)"));
+        Serial.println(F("[DONANIM] >> Cikis Bariyeri ACILIYOR (90 derece)"));
     } else {
-        Serial.println(F("[DONANIM] >> Cikis Bariyeri KAPANIYOR (Guvenli Adim Adim -> 0 derece)"));
+        Serial.println(F("[DONANIM] >> Cikis Bariyeri KAPANIYOR (0 derece)"));
     }
 }
 
@@ -519,6 +537,36 @@ void HardwareManager::_handleSerialCommands() {
             _servoTestStartedMs = now;
             setExitBarrier(true, now);
             Serial.println(F("[KALIBRASYON] Yalnizca CIKIS servosu 90 dereceye aciliyor! 3.5 sn sonra kapanacak."));
+        } else if (cmd == "SERVO_RAW") {
+        #if defined(ESP32)
+            Serial.println(F("\n--- SERVO HAM PWM DIAGNOSTIK TESTI ---"));
+            pinMode(PIN_SERVO_ENTRY, OUTPUT);
+            pinMode(PIN_SERVO_EXIT, OUTPUT);
+            Serial.println(F("  [ADIM 1] 1500us (90 derece) dogrudan darbe gonderiliyor..."));
+            for (int i = 0; i < 35; i++) {
+                digitalWrite(PIN_SERVO_ENTRY, HIGH);
+                digitalWrite(PIN_SERVO_EXIT, HIGH);
+                delayMicroseconds(1500);
+                digitalWrite(PIN_SERVO_ENTRY, LOW);
+                digitalWrite(PIN_SERVO_EXIT, LOW);
+                delay(18);
+                delayMicroseconds(500);
+            }
+            delay(400);
+            Serial.println(F("  [ADIM 2] 700us (0 derece) dogrudan darbe gonderiliyor..."));
+            for (int i = 0; i < 35; i++) {
+                digitalWrite(PIN_SERVO_ENTRY, HIGH);
+                digitalWrite(PIN_SERVO_EXIT, HIGH);
+                delayMicroseconds(700);
+                digitalWrite(PIN_SERVO_ENTRY, LOW);
+                digitalWrite(PIN_SERVO_EXIT, LOW);
+                delay(19);
+                delayMicroseconds(300);
+            }
+            Serial.println(F("--------------------------------------\n"));
+        #else
+            Serial.println(F("[KALIBRASYON] SERVO_RAW yalnizca ESP32 icindir."));
+        #endif
         } else if (cmd == "BUZZER_TEST") {
             uint32_t now = millis();
             _buzzerTestRunning = true;
@@ -536,6 +584,35 @@ void HardwareManager::_handleSerialCommands() {
             }
         #else
             Serial.println(F("[KALIBRASYON] Bu kartta OLED devre disi (Yalnizca ESP32'de aktif)."));
+        #endif
+        } else if (cmd == "NFC_TEST") {
+        #if ENABLE_RC522_RFID
+            Serial.println(F("\n--- RC522 NFC SPI DIAGNOSTIK TESTI ---"));
+            _mfrc522.PCD_Init();
+            delay(50);
+            uint8_t ver = _mfrc522.PCD_ReadRegister(MFRC522::VersionReg);
+            uint8_t txCtrl = _mfrc522.PCD_ReadRegister(MFRC522::TxControlReg);
+            Serial.print(F("  Firmware VersionReg : 0x"));
+            Serial.println(ver, HEX);
+            Serial.print(F("  Anten TxControlReg  : 0x"));
+            Serial.println(txCtrl, HEX);
+            if (ver == 0x00 || ver == 0xFF) {
+                Serial.println(F("  SONUC: HATA! ESP32 RC522 cipine ulasamiyor (SPI iletisim yok)."));
+                Serial.println(F("  Kontrol: 3.3V, GND, SDA(5), RST(4), SCK(18), MISO(19), MOSI(23)"));
+                Serial.println(F("  Eger kablolar dogruysa RC522 cipi veya lehimi arizali olabilir."));
+            } else {
+                Serial.print(F("  SONUC: BASARILI! RC522 cipi SPI uzerinden yanit veriyor ("));
+                if (ver == 0x91) Serial.print(F("v1.0"));
+                else if (ver == 0x92) Serial.print(F("v2.0"));
+                else if (ver == 0x88) Serial.print(F("FM17522"));
+                else Serial.print(F("Klon/Uyumlu"));
+                Serial.println(F(")."));
+                Serial.print(F("  Anten durumu: "));
+                Serial.println((txCtrl & 0x03) == 0x03 ? F("ACIK (Kart yaklastirabilirsiniz)") : F("KAPALI!"));
+            }
+            Serial.println(F("--------------------------------------\n"));
+        #else
+            Serial.println(F("[KALIBRASYON] Bu kartta RC522 NFC devre disi (Yalnizca ESP32'de aktif)."));
         #endif
         } else if (cmd.startsWith("ADD_CARD ")) {
             String args = cmd.substring(9);
@@ -587,8 +664,10 @@ void HardwareManager::_handleSerialCommands() {
             Serial.println(F("  SERVO_TEST              -> Iki bariyeri 0 -> 90 -> 0 derece test et"));
             Serial.println(F("  SERVO_ENTRY             -> Yalnizca GIRIS servosunu test et"));
             Serial.println(F("  SERVO_EXIT              -> Yalnizca CIKIS servosunu test et"));
+            Serial.println(F("  SERVO_RAW               -> LEDC frekans ve ham 50Hz servo testi"));
             Serial.println(F("  BUZZER_TEST             -> Buzzer aktif alarm sinyali testi"));
             Serial.println(F("  OLED_TEST               -> OLED ekran yazi ve piksel testi (3 sn)"));
+            Serial.println(F("  NFC_TEST                -> RC522 SPI baglanti ve cip surum testi"));
             Serial.println(F("  ADD_CARD <UID> [ISIM]   -> Hafizaya yeni NFC kart kaydet"));
             Serial.println(F("  DEL_CARD <UID>          -> Hafizadan NFC kart sil"));
             Serial.println(F("  STATUS                  -> Anlik fiziksel sensör durumlarini dök"));
@@ -602,31 +681,12 @@ void HardwareManager::_attachServo(SmoothBarrierServo& servo) {
 #if defined(ESP8266)
     servo.driver.attach(servo.pin, 544, 2400);
 #elif defined(ESP32)
-    #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
-    // 50 Hz'de 14-bit bazi LEDC saat boluculerinde basarisiz olabildigi icin 12-bit (yoksa 10-bit) kullan
-    servo.pwmBits = 12;
-    bool ok = ledcAttach(servo.pin, 50, servo.pwmBits);
-    if (!ok) {
-        servo.pwmBits = 10;
-        ok = ledcAttach(servo.pin, 50, servo.pwmBits);
-    }
+    pinMode(servo.pin, OUTPUT);
+    digitalWrite(servo.pin, LOW);
+    servo.pulseUntilMs = millis() + 700UL;
     Serial.print(F("[DONANIM] Servo GPIO "));
     Serial.print(servo.pin);
-    if (ok) {
-        Serial.print(F(" LEDC PWM aktif (50Hz, "));
-        Serial.print(servo.pwmBits);
-        Serial.println(F("-bit)."));
-    } else {
-        Serial.println(F(" LEDC PWM BAGLANTI HATASI!"));
-    }
-    #else
-    servo.pwmBits = 12;
-    ledcSetup(servo.ledcChannel, 50, servo.pwmBits);
-    ledcAttachPin(servo.pin, servo.ledcChannel);
-    Serial.print(F("[DONANIM] Servo GPIO "));
-    Serial.print(servo.pin);
-    Serial.println(F(" LEDC v2 PWM aktif (50Hz, 12-bit)."));
-    #endif
+    Serial.println(F(" dogrudan 50Hz darbe surucusu aktif."));
 #endif
 }
 
@@ -637,15 +697,11 @@ void HardwareManager::_writeServoAngle(SmoothBarrierServo& servo, int angle) {
 #if defined(ESP8266)
     servo.driver.write(angle);
 #elif defined(ESP32)
-    // 50 Hz (20.000 us) periyot ile SG90 (544-2400 us) PWM darbe genisligi
-    uint32_t pulseUs = 544UL + (static_cast<uint32_t>(angle) * (2400UL - 544UL)) / 180UL;
-    uint32_t maxCounts = (1UL << servo.pwmBits);
-    uint32_t duty = (pulseUs * maxCounts) / 20000UL;
-    #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
-    ledcWrite(servo.pin, duty);
-    #else
-    ledcWrite(servo.ledcChannel, duty);
-    #endif
+    // SG90 guvenli darbe araligi: 0 derece = 700 us, 90 derece = 1500 us, 180 derece = 2300 us
+    uint32_t pulseUs = 700UL + (static_cast<uint32_t>(angle) * 1600UL) / 180UL;
+    digitalWrite(servo.pin, HIGH);
+    delayMicroseconds(pulseUs);
+    digitalWrite(servo.pin, LOW);
 #endif
 }
 
@@ -653,24 +709,36 @@ void HardwareManager::_stepBarrierServo(SmoothBarrierServo& servo, uint32_t nowM
     if (servo.isOpen && (nowMs - servo.openedAtMs >= BARRIER_HOLD_OPEN_MS)) {
         servo.isOpen = false;
         servo.targetAngle = SERVO_BARRIER_CLOSED_ANGLE;
+        servo.currentAngle = SERVO_BARRIER_CLOSED_ANGLE;
+        servo.pulseUntilMs = nowMs + 900UL;
         Serial.println(servo.pin == PIN_SERVO_ENTRY
-            ? F("[DONANIM] >> Giris Bariyeri KAPANIYOR (Guvenli Adim Adim -> 0 derece)")
-            : F("[DONANIM] >> Cikis Bariyeri KAPANIYOR (Guvenli Adim Adim -> 0 derece)"));
+            ? F("[DONANIM] >> Giris Bariyeri KAPANIYOR (0 derece)")
+            : F("[DONANIM] >> Cikis Bariyeri KAPANIYOR (0 derece)"));
     }
 
+#if defined(ESP8266)
     if (servo.currentAngle != servo.targetAngle) {
         if (nowMs - servo.lastStepMs >= servo.stepIntervalMs) {
             servo.lastStepMs = nowMs;
             if (servo.currentAngle < servo.targetAngle) {
-                servo.currentAngle += 3; // Açılırken seri
+                servo.currentAngle += 3;
                 if (servo.currentAngle > servo.targetAngle) servo.currentAngle = servo.targetAngle;
             } else {
-                servo.currentAngle -= 2; // Kapanırken yumuşak & güvenli
+                servo.currentAngle -= 2;
                 if (servo.currentAngle < servo.targetAngle) servo.currentAngle = servo.targetAngle;
             }
             _writeServoAngle(servo, servo.currentAngle);
         }
     }
+#elif defined(ESP32)
+    // Yalnizca hedef aciya giderken 900 ms boyunca tam torkla 50Hz darbe gonder (sonra motoru dinlendir)
+    if ((int32_t)(servo.pulseUntilMs - nowMs) > 0) {
+        if (nowMs - servo.lastPulseMs >= 20UL) {
+            servo.lastPulseMs = nowMs;
+            _writeServoAngle(servo, servo.currentAngle);
+        }
+    }
+#endif
 }
 
 void HardwareManager::_updateBarriers(uint32_t nowMs) {

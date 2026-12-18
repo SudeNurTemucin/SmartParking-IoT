@@ -23,7 +23,7 @@
     #include <Adafruit_SSD1306.h>
 #endif
 
-#if defined(ESP32) && defined(PIN_WS2812) && __has_include(<Adafruit_NeoPixel.h>)
+#if defined(ESP32) && defined(PIN_WS2812)
     #define ENABLE_WS2812_LEDS 1
     #include <Adafruit_NeoPixel.h>
 #else
@@ -104,6 +104,8 @@ private:
         int      targetAngle{SERVO_BARRIER_CLOSED_ANGLE};
         uint32_t lastStepMs{0};
         uint32_t stepIntervalMs{20};
+        uint32_t lastPulseMs{0};
+        uint32_t pulseUntilMs{0};
         bool     isOpen{false};
         uint32_t openedAtMs{0};
     #if defined(ESP8266)
