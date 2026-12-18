@@ -17,6 +17,10 @@ ve doluluğu web paneli ile mobil uygulamada gösterir.
 BSM 313 Nesnelerin İnterneti ve Uygulamaları · 2026 Güz<br>
 Prof. Dr. Cüneyt Bayılmış · Doç. Dr. Murat İskefiyeli
 
+<img src="docs/sunum_canli.jpg" width="820" alt="Maketin son hâli">
+
+<sub>Sunum günü: maket, ESP32 ve breadboard bağlantılarıyla çalışan sistem</sub>
+
 <img src="docs/web_paneli.png" height="420" alt="Web paneli">&nbsp;&nbsp;
 <img src="docs/mobil_uygulama.png" height="420" alt="Mobil uygulama">
 
@@ -40,9 +44,10 @@ Prof. Dr. Cüneyt Bayılmış · Doç. Dr. Murat İskefiyeli
 10. [Büyük veri analizi](#-büyük-veri-analizi)
 11. [İş modeli](#-i̇ş-modeli)
 12. [Fotoğraflar](#-fotoğraflar)
-13. [Klasör yapısı](#-klasör-yapısı)
-14. [Ekip](#-ekip)
-15. [Kaynaklar](#-kaynaklar)
+13. [Belgeler](#-belgeler)
+14. [Klasör yapısı](#-klasör-yapısı)
+15. [Ekip](#-ekip)
+16. [Kaynaklar](#-kaynaklar)
 
 ---
 
@@ -479,6 +484,21 @@ Ayrıntılar proje raporundadır.
 
 ## 📸 Fotoğraflar
 
+### Maketin son hâli
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/maket_son_demo.jpg" height="300"><br><sub>Araç ve figürlerle demo düzeni</sub></td>
+    <td align="center"><img src="docs/maket_son_ustten.jpg" height="300"><br><sub>Üstten görünüm ve breadboard bağlantıları</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/maket_son_aci.jpg" height="260"><br><sub>OLED ekranlı direk, bariyerler ve kulübe</sub></td>
+    <td align="center"><img src="docs/sunum_ide.jpg" height="260"><br><sub>Sunumda Arduino IDE ve seri monitörle canlı çalışma</sub></td>
+  </tr>
+</table>
+
+### Yapım aşaması
+
 <table>
   <tr>
     <td align="center"><img src="docs/maket_yandan.jpg" height="230"><br><sub>Maket zemini, yandan</sub></td>
@@ -488,9 +508,22 @@ Ayrıntılar proje raporundadır.
     <td align="center"><img src="docs/test_mikroanahtar.jpg" height="230"><br><sub>Mikroanahtarların breadboard üzerinden testi</sub></td>
     <td align="center"><img src="docs/test_oled_buzzer_servo.jpg" height="230"><br><sub>OLED, buzzer ve servo testi</sub></td>
   </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/yapim_elektronik.jpg" height="320"><br><sub>Mikroanahtarların, servoların ve kulübenin makete yerleştirilmesi</sub></td>
+  </tr>
 </table>
 
-<!-- TODO: maketin bitmiş hâlinin fotoğrafı ve demo videosu eklenecek -->
+<!-- TODO: demo videosu eklenecek -->
+
+---
+
+## 📄 Belgeler
+
+| Belge | Açıklama |
+|---|---|
+| [Proje raporu (PDF)](Belgeler/Akilli_Otopark_Sistemi_Proje_Raporu.pdf) | Tasarım, donanım, yazılım, büyük veri analizi, iş modeli, testler ve ESP32 kodları |
+| [Sunum (PDF)](Belgeler/Akilli_Otopark_Sistemi_Sunum.pdf) | Proje sunumunda kullanılan 15 slayt |
+| [Poster (PDF)](Belgeler/Poster_Akilli_Otopark.pdf) · [PNG](Belgeler/Poster_Akilli_Otopark.png) | A3 proje posteri |
 
 ---
 
@@ -512,6 +545,7 @@ SmartParking-IoT/
 │   └── secrets.h.example      Örnek ayar dosyası
 ├── MobilUygulama/             MIT App Inventor projesi (.aia) ve açıklaması
 ├── scripts/                   Sentetik veri üretici, analiz paneli, özet CSV'ler
+├── Belgeler/                  Proje raporu, sunum ve poster (PDF)
 └── docs/                      README görselleri
 ```
 
